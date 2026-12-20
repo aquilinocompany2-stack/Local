@@ -1,0 +1,7 @@
+{
+  "appId": "com.localcaption.app",
+  "appName": "Local AutoCaption",
+  "webDir": "dist",
+  "ios": { "contentInset": "always" },
+  "server": { "androidScheme": "https" }
+}

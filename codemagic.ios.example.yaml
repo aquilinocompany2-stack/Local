@@ -1,0 +1,92 @@
+# OPTIONAL iOS workflows. They need a Mac instance (mac_mini_m2), which only works if your
+# Codemagic billing plan includes macOS builds. If it does, copy the workflows below into
+# codemagic.yaml under 'workflows:'. If not, Codemagic fails with
+# "The selected instance type is not available with the current billing plan".
+
+workflows:
+
+  # ---------------------------------------------------------------
+  # 1) iOS - FREE, no Apple Developer account needed.
+  #    Produces an unsigned iOS *Simulator* .app (zip). Good for testing the build.
+  # ---------------------------------------------------------------
+  ios-free-simulator:
+    name: iOS simulator build (free)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      node: 20
+      xcode: latest
+      cocoapods: default
+      vars:
+        WHISPER_MODEL: "Xenova/whisper-base"   # tiny = smallest, small = most accurate (bigger app)
+    scripts:
+      - name: Install dependencies
+        script: npm install
+      - name: Download offline model + WASM runtime
+        script: npm run prepare:assets
+      - name: Build web app
+        script: npm run build
+      - name: Add / sync iOS project
+        script: |
+          if [ ! -d ios ]; then npx cap add ios; fi
+          npx cap sync ios
+      - name: Build unsigned simulator .app
+        script: |
+          xcodebuild build \
+            -workspace ios/App/App.xcworkspace \
+            -scheme App \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO
+          cd build/Build/Products/Debug-iphonesimulator
+          zip -r "$CM_BUILD_DIR/LocalAutoCaption-simulator.zip" App.app
+    artifacts:
+      - LocalAutoCaption-simulator.zip
+
+  # ---------------------------------------------------------------
+  # 3) iOS signed IPA for real iPhones / TestFlight.
+  #    Needs a paid Apple Developer account + an App Store Connect
+  #    API key added in Codemagic (Teams > Integrations).
+  #    Replace YOUR_INTEGRATION_NAME below.
+  # ---------------------------------------------------------------
+  ios-signed-testflight:
+    name: iOS signed IPA (needs Apple Developer account)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: YOUR_INTEGRATION_NAME
+    environment:
+      node: 20
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.localcaption.app
+      vars:
+        WHISPER_MODEL: "Xenova/whisper-base"
+    scripts:
+      - name: Install dependencies
+        script: npm install
+      - name: Download offline model + WASM runtime
+        script: npm run prepare:assets
+      - name: Build web app
+        script: npm run build
+      - name: Add / sync iOS project
+        script: |
+          if [ ! -d ios ]; then npx cap add ios; fi
+          npx cap sync ios
+      - name: Set up code signing
+        script: xcode-project use-profiles
+      - name: Build IPA
+        script: |
+          xcode-project build-ipa \
+            --workspace ios/App/App.xcworkspace \
+            --scheme App
+    artifacts:
+      - build/ios/ipa/*.ipa
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true

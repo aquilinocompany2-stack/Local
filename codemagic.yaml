@@ -1,0 +1,32 @@
+# Codemagic - Android debug APK on the FREE Linux instance (works on the free plan).
+# Import the repo in Codemagic, choose "Use codemagic.yaml", run workflow "android-debug-apk".
+# iOS (needs a Mac instance + a plan that includes it) is in codemagic.ios.example.yaml.
+
+workflows:
+  android-debug-apk:
+    name: Android debug APK (free)
+    instance_type: linux_x2
+    max_build_duration: 60
+    environment:
+      node: 20
+      java: 21            # Capacitor 7 requires JDK 21
+      vars:
+        WHISPER_MODEL: "Xenova/whisper-base"   # tiny = smallest, small = most accurate (bigger app)
+    scripts:
+      - name: Install dependencies
+        script: npm install
+      - name: Download offline model + WASM runtime
+        script: npm run prepare:assets
+      - name: Build web app
+        script: npm run build
+      - name: Create / sync Android project
+        script: |
+          if [ ! -d android ]; then npx cap add android; fi
+          npx cap sync android
+      - name: Build debug APK
+        script: |
+          cd android
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+    artifacts:
+      - android/app/build/outputs/**/*.apk
